@@ -1,0 +1,1 @@
+11ca67452384e07af08fc7cc94e5af2f70d9b8ad9c09385d47d6d70419d978a5  pal-os-rpi4.img.xz

@@ -1,21 +1,23 @@
 # PGGB for Linux: install script
 
-`install_pggb.sh` installs PGGB from the PGGB for Linux kit (`pggb-linux-<version>.tar.gz`) for the user who runs it.
+`install_pggb.sh` installs PGGB from the PGGB for Linux kit (`pggb-linux-<version>.tar.gz`) as a system service that
+runs as the user who runs the script.
 
 ## Get the kit
 
-The newest kit is in this repository: `pggb-linux-9.1.48.tar.gz`, a test build of 25 November 2026. Download it with
+The newest kit is in this repository: `pggb-linux-9.1.50.tar.gz`, a test build of 29 November 2026. Download it with
 its checksum file and the script into one folder, then check the kit:
 
 ```sh
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-linux-9.1.48.tar.gz
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-linux-9.1.48.tar.gz.sha256
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-linux-9.1.50.tar.gz
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-linux-9.1.50.tar.gz.sha256
 curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/install_pggb.sh
-sha256sum -c pggb-linux-9.1.48.tar.gz.sha256
+sha256sum -c pggb-linux-9.1.50.tar.gz.sha256
 ```
 
-`sha256sum` prints `pggb-linux-9.1.48.tar.gz: OK` when the kit is complete. Then install or update as below, with
-`pggb-linux-9.1.48.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings and your licence.
+`sha256sum` prints `pggb-linux-9.1.50.tar.gz: OK` when the kit is complete. Then install or update as below, with
+`pggb-linux-9.1.50.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings, your licence and
+the Library.
 
 What is new in this kit, and these steps on one page: https://remastero.github.io/pggb-lx-0gaebd/
 
@@ -25,41 +27,121 @@ What is new in this kit, and these steps on one page: https://remastero.github.i
 - The kit file, `pggb-linux-<version>.tar.gz`.
 - sudo. The script asks for your password once, at the start.
 
-ALSA's tools are installed by the script when they are missing (with pacman, apt, dnf or zypper; on other systems it
-tells you what to install).
+ALSA's tools are installed by the script when they are missing: with pacman on Arch Linux (`pacman -S --needed
+alsa-utils`), or with apt, dnf or zypper. On other systems it tells you what to install.
 
 ## Install
 
-Put the script next to the kit file. Then, as your normal user (not as root):
+Put the script next to the kit file. Then, as your normal user (not as root), one command:
 
 ```sh
 chmod +x install_pggb.sh
-./install_pggb.sh --boot pggb-linux-<version>.tar.gz
+./install_pggb.sh pggb-linux-<version>.tar.gz
 ```
 
 The script:
 
 - checks the computer first;
 - asks for your password once (sudo), for everything below that needs it;
-- unpacks PGGB into `~/pggb` (an existing `~/pggb` is moved aside to `~/pggb.old-<date-time>`, never deleted);
-- installs ALSA's tools if they are missing, and adds you to the `audio` group;
+- unpacks PGGB into `~/pggb` (an existing `~/pggb` is moved aside to `~/pggb.old-<date-time>`);
+- installs ALSA's tools if they are missing;
 - sets up the PGGB Bridge (below);
-- installs PGGB as a systemd user service and starts it;
-- with `--boot`, also starts PGGB at every boot without a login (`loginctl enable-linger`);
+- installs PGGB as the system service `pggb`, run as your user, and starts it now and at every boot
+  (`sudo systemctl enable --now pggb`);
+- writes what it added to its install record, `/var/lib/pggb/install.record`, for `--remove`;
 - prints the PGGB Bridge's state and the web Remote's address.
 
-Running it again is safe: it repairs a setup left half done.
+The service runs as your user, so PGGB's settings, the Library and its logs stay in your home folder. It has the
+`audio` group at every start, so no reboot is needed for it. Running the script again is safe: it repairs a setup left
+half done.
 
 Other ways to run it:
 
 | Command | What it does |
 |---|---|
-| `./install_pggb.sh pggb-linux-<version>.tar.gz` | Install and start PGGB, without starting it at boot |
-| `./install_pggb.sh --direct-ethernet pggb-linux-<version>.tar.gz` | Install and start PGGB with Direct Ethernet (below). Add `--boot` to start it at boot. |
+| `./install_pggb.sh --direct-ethernet pggb-linux-<version>.tar.gz` | Install and start PGGB with Direct Ethernet (below). |
 | `./install_pggb.sh --no-direct-ethernet pggb-linux-<version>.tar.gz` | Install and start PGGB without Direct Ethernet. |
 | `./install_pggb.sh --no-bridge pggb-linux-<version>.tar.gz` | Install and start PGGB without setting up the PGGB Bridge. |
-| `./install_pggb.sh --window pggb-linux-<version>.tar.gz` | Install only. Start it from your desktop with `~/pggb/bin/pggb-launch --window` |
-| `./install_pggb.sh --remove` | Stop PGGB and remove it, with the PGGB Bridge's files |
+| `./install_pggb.sh --window pggb-linux-<version>.tar.gz` | Install with no service running: a PGGB service installed before is disabled and stopped, not removed, so `sudo systemctl enable --now pggb` brings it back. Start it from your desktop with `~/pggb/bin/pggb-launch --window` |
+| `./install_pggb.sh --remove` | Remove what the script installed. PGGB's data stays (below). |
+| `./install_pggb.sh --purge` | Remove what the script installed, then delete PGGB's data, after you confirm. |
+
+Add `--dry-run` to any of these to see every action the script would take, with nothing changed. For example:
+`./install_pggb.sh --dry-run --remove`
+
+## Updating from a user-service install
+
+Scripts before this one ran PGGB as a user service (`systemctl --user`). To move to the system service, run this
+script with the new kit, as above. It stops the user service, disables it and removes its files, keeps your settings,
+your licence and the Library, and starts the system service in its place.
+
+- `--boot` is no longer needed: the system service always starts at boot. The script accepts it and says so.
+- If an older install turned on linger for your user (`loginctl enable-linger`, for the user service at boot), the
+  script says so and leaves it on. PGGB no longer needs it. If nothing else of yours does, turn it off with
+  `sudo loginctl disable-linger $USER`. `--remove` asks about it too.
+
+## Every day
+
+- Stop: `sudo systemctl stop pggb`
+- Start: `sudo systemctl start pggb`
+- Is it running: `systemctl status pggb`
+- PGGB's output: `~/pggb/logs/pggb.out`
+
+## Removing PGGB
+
+```sh
+./install_pggb.sh --remove
+```
+
+`--remove` undoes what the install record lists, and nothing else:
+
+- the service: stopped, disabled and its file removed;
+- the packages the script installed (on Arch, alsa-utils and the packages that came with it), each only when nothing
+  else on the computer needs it, as `pacman -Rns` decides; the same on Debian, Ubuntu, Fedora and openSUSE;
+- the `audio` group, if the script made it, or your membership in it, if the script added you (`--window` only);
+- the PGGB Bridge's files, and the loopback module if the script loaded it (when a player holds the card, the card
+  goes at the next start instead);
+- `~/pggb` (with its output file, `logs/pggb.out`) and each older copy, `~/pggb.old-<date-time>`;
+- the install record itself.
+
+If PGGB is running from `~/pggb` outside the service (started by hand), `--remove` names it and asks before it stops
+it. It keeps PGGB's data (below).
+
+```sh
+./install_pggb.sh --purge
+```
+
+`--purge` does what `--remove` does, then deletes PGGB's data. First it lists each folder with its size and asks you
+to type `yes`:
+
+- `~/.config/pggb`: settings and licence;
+- `~/.local/share/pggb`: the Library's database and playlists, calibration, the EQ store, PGGB's own logs;
+- `~/.cache/pggb`: waveform pictures;
+- in `~/PGGB`, only what PGGB makes there: `tmp`, `temp`, `cache` and its `pggb_*.log` files. Anything else you keep in
+  `~/PGGB` stays.
+
+The licence's activation on this computer goes with `~/.config/pggb`. Keep your email and activation code to activate
+again: Register, on the Remote's License and About page, shows the code.
+
+Neither `--remove` nor `--purge` touches your music, an output folder you chose, a Library backup folder you chose, or
+anything that was on the computer before PGGB was installed (a package, a group membership, a loopback card of your
+own). If a folder the script would delete holds something the kit did not put there, it names it and asks first.
+
+An install made by an older script has no install record. `--remove` then says so, and asks before each item an older
+script may have added: the service, the PGGB Bridge's files, `~/pggb` and each older copy, linger, your `audio`
+membership and alsa-utils (which may also have been on the computer before PGGB). If you remove alsa-utils, it then
+names the packages that came with it and are no longer needed, and asks before removing those too.
+
+To see what the record lists: `cat /var/lib/pggb/install.record`
+
+## Your data
+
+The script never changes PGGB's data, and an update or `--remove` keeps it. Only `--purge` deletes it.
+
+- `~/.local/share/pggb`: the Library (its database and playlists), calibration and the EQ store
+- `~/.config/pggb`: settings and licence
+- `~/PGGB`: temporary files, cache and diagnostic logs
+- `~/.cache/pggb`: waveform pictures
 
 ## The PGGB Bridge
 
@@ -82,39 +164,38 @@ Notes:
 
 - If you use ALSA's loopback card for something else, the script keeps your card, with its number and name, and makes
   the bridge a second one.
-- When the script ends with "Reboot now", reboot: it says why. It does so when it added you to the `audio` group (PGGB
-  gets the group only when it starts after a reboot), when Linux was updated since the computer started, or when the
-  loopback module is in use.
-- `--remove` removes the PGGB Bridge's files. ALSA's packages stay.
+- When the script ends with "Reboot now", reboot: it says why. It does so when Linux was updated since the computer
+  started, or when the loopback module is in use. With `--window`, it also does so when it added you to the `audio`
+  group (a PGGB started from your desktop gets the group only after a reboot).
+- `--remove` removes the PGGB Bridge's files.
 
 ## PGGB-Audio-Link (PAL) endpoints
 
-A PGGB-Audio-Link (PAL) endpoint is the small program on the computer wired to your DAC, which PGGB plays to. Get it
-from PGGB's downloads page, https://github.com/remastero/pggb-downloads/releases/latest: it has every endpoint, for Arch Linux, Debian,
-Ubuntu and Raspberry Pi OS, Fedora, the Raspberry Pi 4 and 5 (ready-made PAL OS card images), Mac and Windows.
+A PGGB-Audio-Link (PAL) endpoint is the small program on the computer wired to your DAC, which PGGB plays to. The
+endpoint for every system is in the table below.
 
-On Arch Linux, install or update it on the endpoint computer. A Raspberry Pi or another arm64 computer:
+Install the endpoint on the computer connected to your DAC. On Linux, download the file (in a terminal, `curl -LO`
+with the file's link), then run its install line, which also updates an endpoint that is already installed.
 
-```sh
-curl -LO https://github.com/remastero/pggb-downloads/releases/latest/download/pggb-audio-link-aarch64.pkg.tar.zst
-sudo pacman -U ./pggb-audio-link-aarch64.pkg.tar.zst
-```
+| Endpoint computer | Download | Install or update |
+|---|---|---|
+| Windows | [PGGB-Audio-Link-Windows-Setup.exe](https://github.com/remastero/pggb-lx-0gaebd/raw/main/PGGB-Audio-Link-Windows-Setup.exe) | Run the installer. |
+| Mac: Apple Silicon and Intel | [PGGB-Audio-Link-Mac.pkg](https://github.com/remastero/pggb-lx-0gaebd/raw/main/PGGB-Audio-Link-Mac.pkg) | Open the installer. |
+| Debian, Ubuntu and Raspberry Pi OS: Intel / AMD 64-bit | [pggb-audio-link_amd64.deb](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-audio-link_amd64.deb) | `sudo apt install ./pggb-audio-link_amd64.deb` |
+| Debian, Ubuntu and Raspberry Pi OS: ARM64 | [pggb-audio-link_arm64.deb](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-audio-link_arm64.deb) | `sudo apt install ./pggb-audio-link_arm64.deb` |
+| Fedora and other RPM systems: Intel / AMD 64-bit | [pggb-audio-link.x86_64.rpm](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-audio-link.x86_64.rpm) | `sudo dnf install ./pggb-audio-link.x86_64.rpm` |
+| Fedora and other RPM systems: ARM64 | [pggb-audio-link.aarch64.rpm](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-audio-link.aarch64.rpm) | `sudo dnf install ./pggb-audio-link.aarch64.rpm` |
+| Arch Linux: Intel / AMD 64-bit | [pggb-audio-link-x86_64.pkg.tar.zst](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-audio-link-x86_64.pkg.tar.zst) | `sudo pacman -U ./pggb-audio-link-x86_64.pkg.tar.zst` |
+| Arch Linux: ARM64 | [pggb-audio-link-aarch64.pkg.tar.zst](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-audio-link-aarch64.pkg.tar.zst) | `sudo pacman -U ./pggb-audio-link-aarch64.pkg.tar.zst` |
+| PAL OS: Raspberry Pi 5 | [pal-os-rpi5.img.xz](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pal-os-rpi5.img.xz) (checksum: [pal-os-rpi5-sha256.txt](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pal-os-rpi5-sha256.txt)) | Write it to a microSD card with Raspberry Pi Imager. |
+| PAL OS: Raspberry Pi 4 | [pal-os-rpi4.img.xz](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pal-os-rpi4.img.xz) (checksum: [pal-os-rpi4-sha256.txt](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pal-os-rpi4-sha256.txt)) | Write it to a microSD card with Raspberry Pi Imager. |
 
-An x86-64 computer:
-
-```sh
-curl -LO https://github.com/remastero/pggb-downloads/releases/latest/download/pggb-audio-link-x86_64.pkg.tar.zst
-sudo pacman -U ./pggb-audio-link-x86_64.pkg.tar.zst
-```
-
-- The package creates the endpoint's user and folder, then starts its service, which starts again at every boot. The
-  same two commands update an endpoint that is already installed.
-- Debian, Ubuntu and Raspberry Pi OS: `pggb-audio-link_arm64.deb` or `pggb-audio-link_amd64.deb`, with
-  `sudo apt install ./<file>`. Fedora and other RPM systems: `pggb-audio-link.aarch64.rpm` or
-  `pggb-audio-link.x86_64.rpm`, with `sudo dnf install ./<file>`.
+- This version has two endpoint fixes: it frees itself within about 25 seconds when the computer playing to it drops
+  off the network, and it says when it is in use. An endpoint you do not update keeps working as before.
+- A Linux package creates the endpoint's user and folder, then starts its service, which starts again at every boot.
 - In PGGB-Live, choose the output type PGGB-Audio-Link (PAL). PGGB finds endpoints on the network; if yours is not
-  listed, type its address in "PAL host or address" (the Output devices gear panel, with PAL selected) and press Enter.
-- The endpoint on the downloads page today is version 0.3.0-8.2, the newest.
+  listed, type its address in "PAL host or address" (the Output devices gear panel, with PAL selected) and press
+  Enter.
 
 ## Direct Ethernet (optional)
 
@@ -122,9 +203,8 @@ With Direct Ethernet, PGGB sends Bypass streams to a PGGB-Audio-Link (PAL) endpo
 computers are wired to the same network and the endpoint supports it. Without Direct Ethernet, these streams use UDP.
 Upsampled streams and Wi-Fi use TCP either way. The kit in this repository has it.
 
-Direct Ethernet is off unless you request it. `--direct-ethernet` enables it: PGGB runs as a system service instead of a
-user service, still under your user account, with one extra network permission, CAP_NET_RAW, to send raw Ethernet
-frames.
+Direct Ethernet is off unless you request it. `--direct-ethernet` enables it: the service gets one extra network
+permission, CAP_NET_RAW, to send raw Ethernet frames. It still runs under your user account.
 
 - Updates keep your Direct Ethernet setting.
 - `--no-direct-ethernet` disables it again. `--remove` removes it along with PGGB.
@@ -145,23 +225,6 @@ network.
 
 A new install starts a 30-day trial. Activate it on the Remote's License and About page.
 
-## Every day
-
-- Stop: `systemctl --user stop pggb`
-- Start: `systemctl --user start pggb`
-- With Direct Ethernet: `sudo systemctl stop pggb` and `sudo systemctl start pggb`
-- PGGB's output: `~/pggb/logs/pggb.out`
-
-## Updating PGGB
-
-Run the script again with the new kit file. It stops the running PGGB, moves the old `~/pggb` aside and starts the new
-one. Updates keep your Direct Ethernet setting and check the PGGB Bridge.
-
-## Your settings
-
-The script never touches your settings (`~/.config/pggb`) or PGGB's data (`~/PGGB`), not even with `--remove`. Delete
-them yourself for a clean start.
-
 ---
 
-Script version 3.1, 23 November 2026.
+Script version 4.0.1, 27 November 2026.
