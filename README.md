@@ -5,18 +5,18 @@ runs as the user who runs the script.
 
 ## Get the kit
 
-The newest kit is in this repository: `pggb-linux-9.1.50.tar.gz`, a test build of 29 November 2026. Download it with
+The newest kit is in this repository: `pggb-linux-9.1.52.tar.gz`, a test build of 4 December 2026. Download it with
 its checksum file and the script into one folder, then check the kit:
 
 ```sh
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-linux-9.1.50.tar.gz
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-linux-9.1.50.tar.gz.sha256
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-linux-9.1.52.tar.gz
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-linux-9.1.52.tar.gz.sha256
 curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/install_pggb.sh
-sha256sum -c pggb-linux-9.1.50.tar.gz.sha256
+sha256sum -c pggb-linux-9.1.52.tar.gz.sha256
 ```
 
-`sha256sum` prints `pggb-linux-9.1.50.tar.gz: OK` when the kit is complete. Then install or update as below, with
-`pggb-linux-9.1.50.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings, your licence and
+`sha256sum` prints `pggb-linux-9.1.52.tar.gz: OK` when the kit is complete. Then install or update as below, with
+`pggb-linux-9.1.52.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings, your licence and
 the Library.
 
 What is new in this kit, and these steps on one page: https://remastero.github.io/pggb-lx-0gaebd/
@@ -180,6 +180,7 @@ with the file's link), then run its install line, which also updates an endpoint
 | Endpoint computer | Download | Install or update |
 |---|---|---|
 | Windows | [PGGB-Audio-Link-Windows-Setup.exe](https://github.com/remastero/pggb-lx-0gaebd/raw/main/PGGB-Audio-Link-Windows-Setup.exe) | Run the installer. |
+| Windows: light PAL, ASIO only (can prefetch music) | [pggb-audio-link-asio-9.1.52-x86_64.exe](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-audio-link-asio-9.1.52-x86_64.exe) | Run it on the Windows PC connected to your DAC; it needs no install. Type that PC's address in the PAL address box. |
 | Mac: Apple Silicon and Intel | [PGGB-Audio-Link-Mac.pkg](https://github.com/remastero/pggb-lx-0gaebd/raw/main/PGGB-Audio-Link-Mac.pkg) | Open the installer. |
 | Debian, Ubuntu and Raspberry Pi OS: Intel / AMD 64-bit | [pggb-audio-link_amd64.deb](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-audio-link_amd64.deb) | `sudo apt install ./pggb-audio-link_amd64.deb` |
 | Debian, Ubuntu and Raspberry Pi OS: ARM64 | [pggb-audio-link_arm64.deb](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pggb-audio-link_arm64.deb) | `sudo apt install ./pggb-audio-link_arm64.deb` |
@@ -190,8 +191,8 @@ with the file's link), then run its install line, which also updates an endpoint
 | PAL OS: Raspberry Pi 5 | [pal-os-rpi5.img.xz](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pal-os-rpi5.img.xz) (checksum: [pal-os-rpi5-sha256.txt](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pal-os-rpi5-sha256.txt)) | Write it to a microSD card with Raspberry Pi Imager. |
 | PAL OS: Raspberry Pi 4 | [pal-os-rpi4.img.xz](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pal-os-rpi4.img.xz) (checksum: [pal-os-rpi4-sha256.txt](https://github.com/remastero/pggb-lx-0gaebd/raw/main/pal-os-rpi4-sha256.txt)) | Write it to a microSD card with Raspberry Pi Imager. |
 
-- This version has two endpoint fixes: it frees itself within about 25 seconds when the computer playing to it drops
-  off the network, and it says when it is in use. An endpoint you do not update keeps working as before.
+- An endpoint you do not update keeps working as before. Prefetch music into the endpoint works only with the light
+  PAL for Windows, not yet with the Linux endpoint.
 - A Linux package creates the endpoint's user and folder, then starts its service, which starts again at every boot.
 - In PGGB-Live, choose the output type PGGB-Audio-Link (PAL). PGGB finds endpoints on the network; if yours is not
   listed, type its address in "PAL host or address" (the Output devices gear panel, with PAL selected) and press
