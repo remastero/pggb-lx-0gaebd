@@ -1,1 +1,1 @@
-25a26a2904284dfa98bab5ce257a3a8eb24287e089dd240f503bd4fe31b429f3  pal-os-rpi5.img.xz
+eeb71a1f1b006ee0c0a01a650cdf9aa1b46ce142808162c343cd659a74feb427  pal-os-rpi5.img.xz
