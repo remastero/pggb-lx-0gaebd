@@ -31,11 +31,16 @@
 # keeps PulseAudio and PipeWire off that card. Running the script again repairs a setup left half done.
 # Direct Ethernet is off on a first install, and an update keeps it as it was. With it, the service holds one extra
 # permission: CAP_NET_RAW, which lets PGGB send raw Ethernet frames.
+# Where SELinux enforces (Fedora and its kind), a system service may not start programs in a home folder: the script
+# adds a rule that labels ~/pggb/bin as system programs (bin_t), and installs policycoreutils-python-utils for semanage
+# when it is missing. With dnf, the PGGB Bridge's loopback module snd-aloop comes in kernel-modules-extra, installed when
+# the module is missing. When firewalld runs, the script opens TCP port 8180 for the web Remote.
 # The script records what it adds in /var/lib/pggb/install.record: packages it installed (only those that were not there
-# before), a group it made or added you to, the service, the PGGB Bridge's files, the loopback module it loaded, PGGB's
-# folder ~/pggb and its older copies ~/pggb.old-<date-time>. --remove undoes only what that record lists. It never
-# touches your music, an output folder you chose, or anything that was there before PGGB was installed.
-# Version 4.0.1, 27 November 2026.
+# before), a group it made or added you to, the service, the PGGB Bridge's files, the loopback module it loaded, an
+# SELinux rule, a firewalld port, PGGB's folder ~/pggb and its older copies ~/pggb.old-<date-time>. --remove undoes only
+# what that record lists. It never touches your music, an output folder you chose, or anything that was there before
+# PGGB was installed.
+# Version 4.0.2, 15 December 2026.
 set -euo pipefail
 
 R="${PGGB_TEST_ROOT:-}"   # tests only: a folder that stands in for / (empty: the real system)
@@ -137,7 +142,7 @@ size_of() { { du -sh -- "$1" 2>/dev/null || true; } | cut -f1; }
 
 # ---------------------------------------------------------------- the install record
 # One line per thing this script added: "<kind> <value>". Kinds: package, group_made, group_added, unit, file, block,
-# module, kit, old, made_dir; and older_install (PGGB was installed by an older script before the record began). Root
+# module, selinux_fcontext, firewalld_port, kit, old, made_dir; and older_install (PGGB was installed by an older script before the record began). Root
 # owns it; each line is written as soon as the change is made, so a run stopped half way leaves a true record.
 REC_LINES=""
 record_read() {
@@ -401,7 +406,7 @@ pkg_present() {
 pkg_can_remove() {
     local out n names
     case "$PKG" in
-        pacman) LC_ALL=C pacman -Rn --print "$@" >/dev/null 2>&1 ;;
+        pacman) LC_ALL=C pacman -R --print "$@" >/dev/null 2>&1 ;;   # no -n: pacman 7.1 refuses --nosave with --print
         apt)
             out="$(LC_ALL=C apt-get -s purge "$@" 2>/dev/null)" || return 1
             names="$(printf '%s\n' "$@" | sed 's/:.*//')"
@@ -490,6 +495,19 @@ remove_with_deps() {
         did "Removed ${go[*]}." "  would remove ${go[*]}"
     fi
     return 0
+}
+
+# Runs a package manager's install command with sudo and records each package the install added; returns its result
+install_recorded() {
+    local before after p rc=0
+    if [ "$DRY" -eq 1 ]; then say "  would run: sudo $*, and record each package it adds"; return 0; fi
+    before="$(pkg_list)"
+    sudo "$@" || rc=$?
+    after="$(pkg_list)"
+    while IFS= read -r p; do
+        if [ -n "$p" ]; then record_add "package $p"; fi
+    done < <(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))
+    return "$rc"
 }
 
 # ---------------------------------------------------------------- ALSA, the audio group, the PGGB Bridge
@@ -687,6 +705,12 @@ setup_bridge() {
         run sudo udevadm control --reload 2>/dev/null || true
     fi
     [ "$CHANGED" -eq 0 ] || did "The PGGB Bridge's files are in place." "  would put the PGGB Bridge's files in place"
+    # With dnf (Fedora and its kind), snd-aloop comes in kernel-modules-extra, which a new system may not have
+    if [ "$PKG" = dnf ] && [ -d "$mods_dir" ] && ! bridge_card && ! modinfo snd-aloop >/dev/null 2>&1; then
+        say "The PGGB Bridge's loopback module is in kernel-modules-extra; installing it: sudo dnf install -y kernel-modules-extra-$(uname -r)"
+        install_recorded dnf install -y "kernel-modules-extra-$(uname -r)" \
+            || say "kernel-modules-extra-$(uname -r) could not be installed, so the PGGB Bridge has no card for now (after sudo dnf upgrade and a reboot, run this script again)."
+    fi
     # the card now, with the files above (the udev mark first, so the sound servers never take it)
     if bridge_card; then
         return 0
@@ -793,6 +817,113 @@ unload_aloop() {
     else
         did "The PGGB Bridge's card goes at the next start." "  the PGGB Bridge's card would go at the next start"
     fi
+}
+
+# ---------------------------------------------------------------- SELinux and firewalld (Fedora and its kind)
+# Where SELinux enforces, a system service may not start programs from a home folder (their label: user_home_t). A rule
+# in this computer's SELinux policy labels ~/pggb/bin as system programs (bin_t), and restorecon applies it after every
+# unpack. A rule that was there before is kept and not recorded; one the script adds is recorded, and --remove deletes it.
+selinux_enforcing() { command -v getenforce >/dev/null 2>&1 && [ "$(getenforce 2>/dev/null)" = Enforcing ]; }
+
+setup_selinux() {
+    local re="$APP_DIR/bin(/.*)?"
+    selinux_enforcing || return 0
+    if ! command -v semanage >/dev/null 2>&1 && [ "$PKG" = dnf ]; then
+        say "SELinux is enforcing, and its tool semanage is missing; installing it: sudo dnf install -y policycoreutils-python-utils"
+        install_recorded dnf install -y policycoreutils-python-utils || true
+    fi
+    if [ "$DRY" -eq 0 ] && ! command -v semanage >/dev/null 2>&1; then
+        say "SELinux keeps the service from starting PGGB, and semanage is missing: install policycoreutils-python-utils, then run this script again."
+        return 0
+    fi
+    # grep reads the whole list (no -q), as under pipefail an early exit would fail the pipe
+    if [ "$DRY" -eq 1 ] || ! sudo semanage fcontext -l -C | awk '{ print $1 }' | grep -xF -- "$re" >/dev/null; then
+        did "SELinux: adding the rule that lets the service start PGGB ($APP_DIR/bin as system programs, bin_t)..." \
+            "  would add the SELinux rule that lets the service start PGGB ($APP_DIR/bin as system programs, bin_t)"
+        if run sudo semanage fcontext -a -t bin_t "$re"; then
+            record_add "selinux_fcontext bin_t $re"
+        else
+            say "SELinux: the rule could not be added (see: sudo semanage fcontext -l -C)."
+        fi
+    fi
+    run sudo restorecon -R "$APP_DIR" || say "SELinux: restorecon could not label $APP_DIR (see: ls -Z $APP_DIR/bin)."
+}
+
+remove_recorded_selinux() {
+    local t re
+    while read -r t re; do
+        [ -n "$re" ] || continue
+        if command -v semanage >/dev/null 2>&1 && run sudo semanage fcontext -d "$re" 2>/dev/null; then
+            did "SELinux: removed the rule for $APP_DIR/bin ($t) that this script added." \
+                "  would remove the SELinux rule for $APP_DIR/bin ($t) that this script added"
+        else
+            say "SELinux: the rule $re is gone already, or semanage is missing (see: sudo semanage fcontext -l -C)."
+        fi
+    done < <(rec_values selinux_fcontext)
+    return 0
+}
+
+# When firewalld runs, no other computer reaches the web Remote (TCP port 8180) until the port is open. It is opened in
+# the zone of the network the default route leads to (else the default zone), now and for every start, unless that zone
+# lets it in already. The port is added to the running and the saved configuration, with no reload: a reload would drop
+# what other software added to the running one. Recorded; --remove closes it again.
+FW_PORT=8180/tcp
+firewalld_on() { command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; }
+
+fw_zone() {
+    local dev="" z=""
+    if command -v ip >/dev/null 2>&1; then
+        dev="$(ip route show default 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev" && !f) { print $(i + 1); f = 1 } }')" || dev=""
+    fi
+    if [ -n "$dev" ]; then z="$(sudo firewall-cmd --get-zone-of-interface="$dev" 2>/dev/null)" || z=""; fi
+    if [ -z "$z" ]; then z="$(sudo firewall-cmd --get-default-zone 2>/dev/null)" || z=""; fi
+    printf '%s\n' "$z"
+}
+
+# Does this zone's saved configuration let TCP port 8180 in already (its target ACCEPT, or the port in a port or range)?
+fw_port_open() {
+    [ "$(sudo firewall-cmd --permanent --zone="$1" --get-target 2>/dev/null)" != ACCEPT ] || return 0
+    sudo firewall-cmd --permanent --zone="$1" --list-ports 2>/dev/null | tr ' ' '\n' \
+        | awk -F/ '$2 == "tcp" { n = split($1, r, "-"); if (r[1] + 0 <= 8180 && 8180 <= r[n] + 0) f = 1 } END { exit !f }'
+}
+
+setup_firewalld() {
+    local z
+    firewalld_on || return 0
+    if [ "$DRY" -eq 1 ]; then
+        say "  would open TCP port 8180 for the web Remote in firewalld (unless its zone lets the port in already), and record it"
+        return 0
+    fi
+    z="$(fw_zone)"
+    if [ -z "$z" ]; then
+        say "firewalld runs, and its zone could not be read: open TCP port 8180 for the web Remote yourself."
+    elif fw_port_open "$z"; then
+        say "firewalld: TCP port 8180 is open already (zone $z), for the web Remote."
+    else
+        sudo firewall-cmd --quiet --zone="$z" --add-port="$FW_PORT" 2>/dev/null || true
+        if sudo firewall-cmd --quiet --permanent --zone="$z" --add-port="$FW_PORT"; then
+            record_add "firewalld_port $z $FW_PORT"
+            say "firewalld: opened TCP port 8180 (zone $z), so that a phone or another computer reaches the web Remote."
+        else
+            say "firewalld: TCP port 8180 could not be opened (zone $z); open it for the web Remote yourself."
+        fi
+    fi
+}
+
+remove_recorded_firewalld() {
+    local z p
+    while read -r z p; do
+        [ -n "$p" ] || continue
+        if ! firewalld_on; then
+            say "firewalld is not running: close TCP port 8180 yourself (sudo firewall-cmd --permanent --zone=$z --remove-port=$p)."
+            continue
+        fi
+        run sudo firewall-cmd --quiet --zone="$z" --remove-port="$p" 2>/dev/null || true
+        run sudo firewall-cmd --quiet --permanent --zone="$z" --remove-port="$p" 2>/dev/null || true
+        did "firewalld: closed TCP port 8180 (zone $z), which this script had opened." \
+            "  would close TCP port 8180 in firewalld (zone $z), which this script had opened"
+    done < <(rec_values firewalld_port)
+    return 0
 }
 
 # ---------------------------------------------------------------- PGGB's folders
@@ -1033,6 +1164,8 @@ do_remove() {
             while IFS= read -r d; do
                 case "$d" in "$APP_DIR".old-*) remove_tree "$d" ;; esac
             done < <(rec_values old)
+            remove_recorded_selinux     # before the packages: semanage may be one of them
+            remove_recorded_firewalld
             remove_recorded_packages
             remove_recorded_groups
             if [ "$OLDER" -eq 1 ]; then older_questions; fi
@@ -1148,6 +1281,7 @@ if [ "$BRIDGE" -eq 1 ]; then
     setup_bridge
 fi
 bridge_record
+setup_firewalld
 
 if [ "$WINDOW" -eq 1 ]; then
     [ "$BRIDGE" -eq 0 ] || bridge_report
@@ -1166,6 +1300,7 @@ if [ "$DIRECT" -eq 1 ]; then
 else
     did "PGGB runs as a system service." "PGGB would run as a system service."
 fi
+setup_selinux
 put_root_file "$SYSTEM_UNIT" "$(unit_text)"
 record_add "unit $SYSTEM_UNIT"
 run sudo systemctl daemon-reload
@@ -1199,7 +1334,7 @@ else
     say "Open the web Remote at http://<this computer's address>:8180/ in a browser on the same network."
     say "PGGB writes its addresses to its log a few seconds after it starts:  tail $OUT_LOG"
 fi
-say "If a firewall runs, allow TCP port 8180 from the local network."
+firewalld_on || say "If a firewall runs, allow TCP port 8180 from the local network."
 say "A new install starts a 30-day trial; activate on the Remote's License and About page."
 say ""
 did "PGGB runs as the system service pggb, as $ME, and starts at every boot." \

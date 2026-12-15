@@ -5,7 +5,7 @@ runs as the user who runs the script.
 
 ## Get the kit
 
-The newest kit is `pggb-linux-9.1.54.tar.gz`, a test build of 10 December 2026. The kit and its checksum file are
+The newest kit is `pggb-linux-9.1.54.tar.gz`, a test build of 15 December 2026. The kit and its checksum file are
 now on this repository's release page (release v9.1.54), so their download links have moved there. Download them
 with the script into one folder, then check the kit:
 
@@ -31,6 +31,10 @@ What is new in this kit, and these steps on one page: https://remastero.github.i
 ALSA's tools are installed by the script when they are missing: with pacman on Arch Linux (`pacman -S --needed
 alsa-utils`), or with apt, dnf or zypper. On other systems it tells you what to install.
 
+On Fedora and other systems where SELinux enforces, the script also installs `policycoreutils-python-utils` (for
+`semanage`) when it is missing. With dnf, the PGGB Bridge's loopback module comes in `kernel-modules-extra`; the script
+installs it for the running Linux when the module is missing.
+
 ## Install
 
 Put the script next to the kit file. Then, as your normal user (not as root), one command:
@@ -47,6 +51,10 @@ The script:
 - unpacks PGGB into `~/pggb` (an existing `~/pggb` is moved aside to `~/pggb.old-<date-time>`);
 - installs ALSA's tools if they are missing;
 - sets up the PGGB Bridge (below);
+- where SELinux enforces (Fedora and its kind): adds a rule that labels `~/pggb/bin` as system programs (`bin_t`),
+  so that the service may start PGGB;
+- when firewalld runs (Fedora's firewall): opens TCP port 8180 for the web Remote, unless the firewall lets it in
+  already;
 - installs PGGB as the system service `pggb`, run as your user, and starts it now and at every boot
   (`sudo systemctl enable --now pggb`);
 - writes what it added to its install record, `/var/lib/pggb/install.record`, for `--remove`;
@@ -88,6 +96,17 @@ your licence and the Library, and starts the system service in its place.
 - Is it running: `systemctl status pggb`
 - PGGB's output: `~/pggb/logs/pggb.out`
 
+## Bit-perfect only (optional)
+
+To make this PGGB a Bit-perfect server (every file plays exactly as it is, with no volume, EQ or upsampling), put
+the line `bit_perfect_only=1` in `~/.config/pggb/pggb_server.ini`, then restart PGGB:
+
+```sh
+sudo systemctl restart pggb
+```
+
+The Remote then shows only what such a play uses. To turn it off, remove the line and restart PGGB the same way.
+
 ## Removing PGGB
 
 ```sh
@@ -97,11 +116,13 @@ your licence and the Library, and starts the system service in its place.
 `--remove` undoes what the install record lists, and nothing else:
 
 - the service: stopped, disabled and its file removed;
-- the packages the script installed (on Arch, alsa-utils and the packages that came with it), each only when nothing
+- the packages the script installed (on Arch, alsa-utils and the packages that came with it; on Fedora also
+  kernel-modules-extra and policycoreutils-python-utils, when the script installed them), each only when nothing
   else on the computer needs it, as `pacman -Rns` decides; the same on Debian, Ubuntu, Fedora and openSUSE;
 - the `audio` group, if the script made it, or your membership in it, if the script added you (`--window` only);
 - the PGGB Bridge's files, and the loopback module if the script loaded it (when a player holds the card, the card
   goes at the next start instead);
+- the SELinux rule and the firewalld port, if the script added them (a port the firewall let in before stays open);
 - `~/pggb` (with its output file, `logs/pggb.out`) and each older copy, `~/pggb.old-<date-time>`;
 - the install record itself.
 
@@ -200,7 +221,7 @@ with the file's link), then run its install line, which also updates an endpoint
 
 ## Direct Ethernet (optional)
 
-With Direct Ethernet, PGGB sends Bypass streams to a PGGB-Audio-Link (PAL) endpoint as raw Ethernet frames when both
+With Direct Ethernet, PGGB sends Bit-perfect streams to a PGGB-Audio-Link (PAL) endpoint as raw Ethernet frames when both
 computers are wired to the same network and the endpoint supports it. Without Direct Ethernet, these streams use UDP.
 Upsampled streams and Wi-Fi use TCP either way. The kit in this repository has it.
 
@@ -214,18 +235,18 @@ permission, CAP_NET_RAW, to send raw Ethernet frames. It still runs under your u
   range (for example 10.0.0.1 and 10.0.0.2, mask 255.255.255.0). PGGB looks for endpoints on every network port. If
   the endpoint is not listed, type its address in "PAL host or address" (the Output devices gear panel, with PAL
   selected) and press Enter. A firewall on this computer must allow UDP from the endpoint.
-- PGGB started from your desktop with `--window` does not have this network permission, so Bypass streams use UDP.
+- PGGB started from your desktop with `--window` does not have this network permission, so Bit-perfect streams use UDP.
 - With an older kit that has no Direct Ethernet, `--direct-ethernet` sets up the service but says that the kit has no
   Direct Ethernet: PGGB sends over UDP until you update to a kit that has it.
 
 ## The web Remote
 
 Open `http://<this computer's address>:8180/` in a browser on the same network. The script prints the addresses PGGB
-reports; later, `tail ~/pggb/logs/pggb.out` shows them again. If a firewall runs, allow TCP port 8180 from the local
-network.
+reports; later, `tail ~/pggb/logs/pggb.out` shows them again. When firewalld runs, the script opens TCP port 8180
+itself. With another firewall, allow TCP port 8180 from the local network.
 
 A new install starts a 30-day trial. Activate it on the Remote's License and About page.
 
 ---
 
-Script version 4.0.1, 27 November 2026.
+Script version 4.0.2, 15 December 2026.
