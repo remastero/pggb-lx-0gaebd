@@ -5,19 +5,19 @@ runs as the user who runs the script.
 
 ## Get the kit
 
-The newest kit is `pggb-linux-9.1.58.tar.gz`, a test build of 19 December 2026. The kit and its checksum file are
-now on this repository's release page (release v9.1.58), so their download links have moved there. Download them
+The newest kit is `pggb-linux-9.1.59.tar.gz`, a test build of 20 December 2026. The kit and its checksum file are
+now on this repository's release page (release v9.1.59), so their download links have moved there. Download them
 with the script into one folder, then check the kit:
 
 ```sh
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.1.58/pggb-linux-9.1.58.tar.gz
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.1.58/pggb-linux-9.1.58.tar.gz.sha256
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.1.59/pggb-linux-9.1.59.tar.gz
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.1.59/pggb-linux-9.1.59.tar.gz.sha256
 curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/install_pggb.sh
-sha256sum -c pggb-linux-9.1.58.tar.gz.sha256
+sha256sum -c pggb-linux-9.1.59.tar.gz.sha256
 ```
 
-`sha256sum` prints `pggb-linux-9.1.58.tar.gz: OK` when the kit is complete. Then install or update as below, with
-`pggb-linux-9.1.58.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings, your licence and
+`sha256sum` prints `pggb-linux-9.1.59.tar.gz: OK` when the kit is complete. Then install or update as below, with
+`pggb-linux-9.1.59.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings, your licence and
 the Library.
 
 What is new in this kit, and these steps on one page: https://remastero.github.io/pggb-lx-0gaebd/
