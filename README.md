@@ -5,19 +5,19 @@ runs as the user who runs the script.
 
 ## Get the kit
 
-The newest kit is `pggb-linux-9.1.59.tar.gz`, a test build of 20 December 2026. The kit and its checksum file are
-now on this repository's release page (release v9.1.59), so their download links have moved there. Download them
+The newest kit is `pggb-linux-9.2.43.tar.gz`, a test build of 26 December 2026. The kit and its checksum file are
+now on this repository's release page (release v9.2.43), so their download links have moved there. Download them
 with the script into one folder, then check the kit:
 
 ```sh
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.1.59/pggb-linux-9.1.59.tar.gz
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.1.59/pggb-linux-9.1.59.tar.gz.sha256
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.2.43/pggb-linux-9.2.43.tar.gz
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.2.43/pggb-linux-9.2.43.tar.gz.sha256
 curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/install_pggb.sh
-sha256sum -c pggb-linux-9.1.59.tar.gz.sha256
+sha256sum -c pggb-linux-9.2.43.tar.gz.sha256
 ```
 
-`sha256sum` prints `pggb-linux-9.1.59.tar.gz: OK` when the kit is complete. Then install or update as below, with
-`pggb-linux-9.1.59.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings, your licence and
+`sha256sum` prints `pggb-linux-9.2.43.tar.gz: OK` when the kit is complete. Then install or update as below, with
+`pggb-linux-9.2.43.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings, your license and
 the Library.
 
 What is new in this kit, and these steps on one page: https://remastero.github.io/pggb-lx-0gaebd/
@@ -27,6 +27,9 @@ What is new in this kit, and these steps on one page: https://remastero.github.i
 - A 64-bit x86 computer running Linux with glibc 2.36 or newer and systemd.
 - The kit file, `pggb-linux-<version>.tar.gz`.
 - sudo. The script asks for your password once, at the start.
+
+The script needs tar and gzip to unpack the kit. It installs them first if either is missing (with pacman, apt, dnf or
+zypper). A minimal Fedora Server installation can lack tar.
 
 ALSA's tools are installed by the script when they are missing: with pacman on Arch Linux (`pacman -S --needed
 alsa-utils`), or with apt, dnf or zypper. On other systems it tells you what to install.
@@ -82,7 +85,7 @@ Add `--dry-run` to any of these to see every action the script would take, with 
 
 Scripts before this one ran PGGB as a user service (`systemctl --user`). To move to the system service, run this
 script with the new kit, as above. It stops the user service, disables it and removes its files, keeps your settings,
-your licence and the Library, and starts the system service in its place.
+your license and the Library, and starts the system service in its place.
 
 - `--boot` is no longer needed: the system service always starts at boot. The script accepts it and says so.
 - If an older install turned on linger for your user (`loginctl enable-linger`, for the user service at boot), the
@@ -136,13 +139,13 @@ it. It keeps PGGB's data (below).
 `--purge` does what `--remove` does, then deletes PGGB's data. First it lists each folder with its size and asks you
 to type `yes`:
 
-- `~/.config/pggb`: settings and licence;
+- `~/.config/pggb`: settings and license;
 - `~/.local/share/pggb`: the Library's database and playlists, calibration, the EQ store, PGGB's own logs;
 - `~/.cache/pggb`: waveform pictures;
 - in `~/PGGB`, only what PGGB makes there: `tmp`, `temp`, `cache` and its `pggb_*.log` files. Anything else you keep in
   `~/PGGB` stays.
 
-The licence's activation on this computer goes with `~/.config/pggb`. Keep your email and activation code to activate
+The license's activation on this computer goes with `~/.config/pggb`. Keep your email and activation code to activate
 again: Register, on the Remote's License and About page, shows the code.
 
 Neither `--remove` nor `--purge` touches your music, an output folder you chose, a Library backup folder you chose, or
@@ -161,7 +164,7 @@ To see what the record lists: `cat /var/lib/pggb/install.record`
 The script never changes PGGB's data, and an update or `--remove` keeps it. Only `--purge` deletes it.
 
 - `~/.local/share/pggb`: the Library (its database and playlists), calibration and the EQ store
-- `~/.config/pggb`: settings and licence
+- `~/.config/pggb`: settings and license
 - `~/PGGB`: temporary files, cache and diagnostic logs
 - `~/.cache/pggb`: waveform pictures
 
@@ -249,4 +252,4 @@ A new install starts a 30-day trial. Activate it on the Remote's License and Abo
 
 ---
 
-Script version 4.0.2, 15 December 2026.
+Script version 4.0.3, 24 December 2026.

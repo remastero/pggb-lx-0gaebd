@@ -35,12 +35,14 @@
 # adds a rule that labels ~/pggb/bin as system programs (bin_t), and installs policycoreutils-python-utils for semanage
 # when it is missing. With dnf, the PGGB Bridge's loopback module snd-aloop comes in kernel-modules-extra, installed when
 # the module is missing. When firewalld runs, the script opens TCP port 8180 for the web Remote.
+# tar and gzip, which read and unpack the kit, are installed first when they are missing (a minimal install, Fedora
+# Server's for one, has no tar).
 # The script records what it adds in /var/lib/pggb/install.record: packages it installed (only those that were not there
 # before), a group it made or added you to, the service, the PGGB Bridge's files, the loopback module it loaded, an
 # SELinux rule, a firewalld port, PGGB's folder ~/pggb and its older copies ~/pggb.old-<date-time>. --remove undoes only
 # what that record lists. It never touches your music, an output folder you chose, or anything that was there before
 # PGGB was installed.
-# Version 4.0.2, 15 December 2026.
+# Version 4.0.3, 24 December 2026.
 set -euo pipefail
 
 R="${PGGB_TEST_ROOT:-}"   # tests only: a folder that stands in for / (empty: the real system)
@@ -508,6 +510,43 @@ install_recorded() {
         if [ -n "$p" ]; then record_add "package $p"; fi
     done < <(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))
     return "$rc"
+}
+
+# ---------------------------------------------------------------- tar and gzip, which read and unpack the kit
+# A minimal install (Fedora Server's, for one) has no tar. They are installed before the kit is read, so before the
+# install record starts: the packages added wait in KIT_TOOLS_ADDED until record_start, then go in the record.
+kit_tools_missing() {
+    local t m=""
+    for t in tar gzip; do command -v "$t" >/dev/null 2>&1 || m="${m:+$m }$t"; done
+    printf '%s' "$m"
+}
+KIT_TOOLS_ADDED=""
+setup_kit_tools() {
+    local miss cmd words before after
+    miss="$(kit_tools_missing)"
+    [ -n "$miss" ] || return 0
+    case "$PKG" in
+        pacman) cmd="pacman -S --needed --noconfirm $miss" ;;
+        apt)    cmd="apt-get install -y $miss" ;;
+        dnf)    cmd="dnf install -y $miss" ;;
+        zypper) cmd="zypper --non-interactive install $miss" ;;
+        *) fail "the kit needs $miss, which this system does not have, and this script does not know its package manager. Install $miss yourself, then run this script again." ;;
+    esac
+    say "The kit needs $miss, which this system does not have; installing: sudo $cmd"
+    if [ "$DRY" -eq 1 ]; then say "  would run: sudo $cmd, and record each package it adds"; return 0; fi
+    sudo_once "$miss (to read the kit), PGGB's service, its install record, ALSA's tools if they are missing, and the PGGB Bridge"
+    read -r -a words <<< "$cmd"
+    before="$(pkg_list)"
+    if ! sudo "${words[@]}"; then
+        if [ "$PKG" = apt ]; then   # a new system may not have read its package lists yet
+            if sudo apt-get update; then sudo "${words[@]}" || true; fi
+        fi
+    fi
+    after="$(pkg_list)"
+    KIT_TOOLS_ADDED="$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))"
+    miss="$(kit_tools_missing)"
+    [ -z "$miss" ] || fail "$miss could not be installed. Run: sudo $cmd   then run this script again."
+    say "Installed what the kit needs."
 }
 
 # ---------------------------------------------------------------- ALSA, the audio group, the PGGB Bridge
@@ -1229,9 +1268,23 @@ fi
 command -v sudo >/dev/null 2>&1 || fail "this script needs sudo, which this system does not have."
 [ "$WINDOW" -eq 1 ] || need_system_systemd
 
-# grep reads the whole list (no -q): under pipefail, an early exit would kill tar (SIGPIPE) and refuse a good kit
-tar -tzf "$KIT" 2>/dev/null | grep -x 'pggb/bin/pggb-launch' >/dev/null \
-    || fail "$KIT is not a PGGB for Linux kit (it has no pggb/bin/pggb-launch)."
+# tar and gzip first (installed when missing); then the kit's list, read whole into a file (no pipe, so no SIGPIPE
+# can refuse a good kit), with tar's own error shown when it cannot read the kit
+setup_kit_tools
+if [ "$DRY" -eq 1 ] && [ -n "$(kit_tools_missing)" ]; then
+    say "  would check that $KIT is a PGGB for Linux kit, once $(kit_tools_missing) is there"
+else
+    kit_list="$(mktemp)"
+    if ! tar_err="$(tar -tzf "$KIT" 2>&1 >"$kit_list")"; then
+        rm -f "$kit_list"
+        fail "$KIT could not be read as a PGGB for Linux kit. tar says: ${tar_err:-nothing, but it did not finish}"
+    fi
+    if ! grep -qx 'pggb/bin/pggb-launch' "$kit_list"; then
+        rm -f "$kit_list"
+        fail "$KIT is not a PGGB for Linux kit (it has no pggb/bin/pggb-launch)."
+    fi
+    rm -f "$kit_list"
+fi
 KIT_VER="$(basename "$KIT" | sed -n 's/^pggb-linux-\([0-9][0-9.]*[0-9]\)\.tar\.gz$/\1/p')"
 
 # ---------------------------------------------------------------- install
@@ -1241,6 +1294,9 @@ if [ "$OLDER" -eq 1 ] && [ ! -f "$RECORD" ]; then
         "PGGB was installed here by an older script, which kept no record. An install would start one."
 fi
 record_start
+while IFS= read -r p; do   # tar or gzip, installed above for the kit
+    if [ -n "$p" ]; then record_add "package $p"; fi
+done <<< "$KIT_TOOLS_ADDED"
 
 hand="$(hand_pids | tr '\n' ' ')"
 if [ -n "$hand" ]; then
