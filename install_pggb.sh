@@ -34,15 +34,15 @@
 # Where SELinux enforces (Fedora and its kind), a system service may not start programs in a home folder: the script
 # adds a rule that labels ~/pggb/bin as system programs (bin_t), and installs policycoreutils-python-utils for semanage
 # when it is missing. With dnf, the PGGB Bridge's loopback module snd-aloop comes in kernel-modules-extra, installed when
-# the module is missing. When firewalld runs, the script opens TCP port 8180 for the web Remote.
+# the module is missing. When firewalld runs, or ufw is active, the script opens TCP port 8180 for the web Remote.
 # tar and gzip, which read and unpack the kit, are installed first when they are missing (a minimal install, Fedora
 # Server's for one, has no tar).
 # The script records what it adds in /var/lib/pggb/install.record: packages it installed (only those that were not there
 # before), a group it made or added you to, the service, the PGGB Bridge's files, the loopback module it loaded, an
-# SELinux rule, a firewalld port, PGGB's folder ~/pggb and its older copies ~/pggb.old-<date-time>. --remove undoes only
-# what that record lists. It never touches your music, an output folder you chose, or anything that was there before
-# PGGB was installed.
-# Version 4.0.3, 24 December 2026.
+# SELinux rule, a firewalld port or ufw rule, PGGB's folder ~/pggb and its older copies ~/pggb.old-<date-time>. --remove
+# undoes only what that record lists. It never touches your music, an output folder you chose, or anything that was there
+# before PGGB was installed.
+# Version 4.0.4, 26 December 2026.
 set -euo pipefail
 
 R="${PGGB_TEST_ROOT:-}"   # tests only: a folder that stands in for / (empty: the real system)
@@ -144,7 +144,7 @@ size_of() { { du -sh -- "$1" 2>/dev/null || true; } | cut -f1; }
 
 # ---------------------------------------------------------------- the install record
 # One line per thing this script added: "<kind> <value>". Kinds: package, group_made, group_added, unit, file, block,
-# module, selinux_fcontext, firewalld_port, kit, old, made_dir; and older_install (PGGB was installed by an older script before the record began). Root
+# module, selinux_fcontext, firewalld_port, ufw_port, kit, old, made_dir; and older_install (PGGB was installed by an older script before the record began). Root
 # owns it; each line is written as soon as the change is made, so a run stopped half way leaves a true record.
 REC_LINES=""
 record_read() {
@@ -858,7 +858,7 @@ unload_aloop() {
     fi
 }
 
-# ---------------------------------------------------------------- SELinux and firewalld (Fedora and its kind)
+# ---------------------------------------------------------------- SELinux and firewalld (Fedora and its kind), ufw
 # Where SELinux enforces, a system service may not start programs from a home folder (their label: user_home_t). A rule
 # in this computer's SELinux policy labels ~/pggb/bin as system programs (bin_t), and restorecon applies it after every
 # unpack. A rule that was there before is kept and not recorded; one the script adds is recorded, and --remove deletes it.
@@ -962,6 +962,82 @@ remove_recorded_firewalld() {
         did "firewalld: closed TCP port 8180 (zone $z), which this script had opened." \
             "  would close TCP port 8180 in firewalld (zone $z), which this script had opened"
     done < <(rec_values firewalld_port)
+    return 0
+}
+
+# When ufw is active (its own status says "Status: active"; installed alone is not enough), no other computer reaches the
+# web Remote either. The same port is allowed in ufw, from any address as in firewalld's zone, unless ufw lets it in
+# already (incoming allowed by default, or a rule that lets TCP 8180 in from anywhere). Recorded only when this script
+# added the rule, so --remove deletes its own rule and leaves one you made; a second run or an update adds no second one.
+ufw_cmd() {   # ufw's path: Debian and Ubuntu keep it in /usr/sbin, which a normal user's PATH may lack
+    local p
+    for p in "$(command -v ufw 2>/dev/null || true)" /usr/sbin/ufw /sbin/ufw /usr/bin/ufw; do
+        if [ -n "$p" ] && [ -x "$p" ]; then printf '%s\n' "$p"; return 0; fi
+    done
+    return 1
+}
+
+# Active, as ufw's own status says. A dry run uses no sudo, so it reads the setting that status reports (ENABLED=yes).
+ufw_on() {
+    local u s
+    u="$(ufw_cmd)" || return 1
+    if [ "$DRY" -eq 1 ]; then grep -qx 'ENABLED=yes' "$R/etc/ufw/ufw.conf" 2>/dev/null; return; fi
+    s="$(sudo env LC_ALL=C "$u" status 2>/dev/null)" || return 1
+    [ "${s%%$'\n'*}" = "Status: active" ]
+}
+
+# Does ufw let TCP port 8180 in from anywhere already (incoming allowed by default, or an IPv4 rule from Anywhere whose
+# port, list or range holds 8180 for tcp or for both)? A rule for some addresses only (your home network) does not count.
+ufw_port_open() {
+    local s
+    s="$(sudo env LC_ALL=C "$1" status verbose 2>/dev/null)" || return 1
+    printf '%s\n' "$s" | awk '
+        /^Default:/ { if ($0 ~ /allow \(incoming\)/) f = 1; next }
+        match($0, / ALLOW( IN)? +/) {
+            split(substr($0, RSTART + RLENGTH), a, " ")
+            if (a[1] != "Anywhere" || a[2] == "(v6)") next
+            if ($1 == "Anywhere") { f = 1; next }
+            n = split($1, ps, "/"); if (n > 1 && ps[2] != "tcp") next
+            m = split(ps[1], l, ",")
+            for (i = 1; i <= m; i++) { k = split(l[i], r, ":"); if (r[1] ~ /^[0-9]+$/ && r[1] + 0 <= 8180 && 8180 <= r[k] + 0) f = 1 }
+        }
+        END { exit !f }'
+}
+
+setup_ufw() {
+    local u
+    ufw_on || return 0
+    if [ "$DRY" -eq 1 ]; then
+        say "  would open TCP port 8180 for the web Remote in ufw (unless its rules let the port in already), and record it"
+        return 0
+    fi
+    u="$(ufw_cmd)"
+    if ufw_port_open "$u"; then
+        say "ufw: TCP port 8180 is open already, for the web Remote."
+    elif sudo "$u" allow "$FW_PORT" comment 'PGGB web Remote' >/dev/null 2>&1; then
+        record_add "ufw_port $FW_PORT"
+        say "ufw: opened TCP port 8180, so that a phone or another computer reaches the web Remote."
+    else
+        say "ufw: TCP port 8180 could not be opened; open it for the web Remote yourself."
+    fi
+}
+
+remove_recorded_ufw() {
+    local p u
+    while read -r p; do
+        [ -n "$p" ] || continue
+        if ! u="$(ufw_cmd)"; then
+            say "ufw is not installed: no rule to close for TCP port 8180."
+            continue
+        fi
+        if [ "$DRY" -eq 1 ]; then
+            say "  would run: sudo $u --force delete allow $p"
+        else
+            sudo "$u" --force delete allow "$p" >/dev/null 2>&1 || true
+        fi
+        did "ufw: closed TCP port 8180, which this script had opened." \
+            "  would close TCP port 8180 in ufw, which this script had opened"
+    done < <(rec_values ufw_port)
     return 0
 }
 
@@ -1205,6 +1281,7 @@ do_remove() {
             done < <(rec_values old)
             remove_recorded_selinux     # before the packages: semanage may be one of them
             remove_recorded_firewalld
+            remove_recorded_ufw
             remove_recorded_packages
             remove_recorded_groups
             if [ "$OLDER" -eq 1 ]; then older_questions; fi
@@ -1338,6 +1415,7 @@ if [ "$BRIDGE" -eq 1 ]; then
 fi
 bridge_record
 setup_firewalld
+setup_ufw
 
 if [ "$WINDOW" -eq 1 ]; then
     [ "$BRIDGE" -eq 0 ] || bridge_report
@@ -1390,7 +1468,7 @@ else
     say "Open the web Remote at http://<this computer's address>:8180/ in a browser on the same network."
     say "PGGB writes its addresses to its log a few seconds after it starts:  tail $OUT_LOG"
 fi
-firewalld_on || say "If a firewall runs, allow TCP port 8180 from the local network."
+firewalld_on || ufw_on || say "If a firewall runs, allow TCP port 8180 from the local network."
 say "A new install starts a 30-day trial; activate on the Remote's License and About page."
 say ""
 did "PGGB runs as the system service pggb, as $ME, and starts at every boot." \

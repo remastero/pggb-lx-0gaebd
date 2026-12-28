@@ -5,19 +5,19 @@ runs as the user who runs the script.
 
 ## Get the kit
 
-The newest kit is `pggb-linux-9.2.43.tar.gz`, a test build of 26 December 2026. The kit and its checksum file are
-now on this repository's release page (release v9.2.43), so their download links have moved there. Download them
+The newest kit is `pggb-linux-9.2.44.tar.gz`, a test build of 28 December 2026. The kit and its checksum file are
+now on this repository's release page (release v9.2.44), so their download links have moved there. Download them
 with the script into one folder, then check the kit:
 
 ```sh
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.2.43/pggb-linux-9.2.43.tar.gz
-curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.2.43/pggb-linux-9.2.43.tar.gz.sha256
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.2.44/pggb-linux-9.2.44.tar.gz
+curl -LO https://github.com/remastero/pggb-lx-0gaebd/releases/download/v9.2.44/pggb-linux-9.2.44.tar.gz.sha256
 curl -LO https://github.com/remastero/pggb-lx-0gaebd/raw/main/install_pggb.sh
-sha256sum -c pggb-linux-9.2.43.tar.gz.sha256
+sha256sum -c pggb-linux-9.2.44.tar.gz.sha256
 ```
 
-`sha256sum` prints `pggb-linux-9.2.43.tar.gz: OK` when the kit is complete. Then install or update as below, with
-`pggb-linux-9.2.43.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings, your license and
+`sha256sum` prints `pggb-linux-9.2.44.tar.gz: OK` when the kit is complete. Then install or update as below, with
+`pggb-linux-9.2.44.tar.gz` in place of `pggb-linux-<version>.tar.gz`. An update keeps your settings, your license and
 the Library.
 
 What is new in this kit, and these steps on one page: https://remastero.github.io/pggb-lx-0gaebd/
@@ -56,7 +56,7 @@ The script:
 - sets up the PGGB Bridge (below);
 - where SELinux enforces (Fedora and its kind): adds a rule that labels `~/pggb/bin` as system programs (`bin_t`),
   so that the service may start PGGB;
-- when firewalld runs (Fedora's firewall): opens TCP port 8180 for the web Remote, unless the firewall lets it in
+- when firewalld (Fedora's firewall) or ufw is active: opens TCP port 8180 for the web Remote, unless the firewall lets it in
   already;
 - installs PGGB as the system service `pggb`, run as your user, and starts it now and at every boot
   (`sudo systemctl enable --now pggb`);
@@ -125,7 +125,7 @@ The Remote then shows only what such a play uses. To turn it off, remove the lin
 - the `audio` group, if the script made it, or your membership in it, if the script added you (`--window` only);
 - the PGGB Bridge's files, and the loopback module if the script loaded it (when a player holds the card, the card
   goes at the next start instead);
-- the SELinux rule and the firewalld port, if the script added them (a port the firewall let in before stays open);
+- the SELinux rule and the firewalld or ufw port, if the script added them (a port the firewall let in before stays open);
 - `~/pggb` (with its output file, `logs/pggb.out`) and each older copy, `~/pggb.old-<date-time>`;
 - the install record itself.
 
@@ -245,11 +245,11 @@ permission, CAP_NET_RAW, to send raw Ethernet frames. It still runs under your u
 ## The web Remote
 
 Open `http://<this computer's address>:8180/` in a browser on the same network. The script prints the addresses PGGB
-reports; later, `tail ~/pggb/logs/pggb.out` shows them again. When firewalld runs, the script opens TCP port 8180
-itself. With another firewall, allow TCP port 8180 from the local network.
+reports; later, `tail ~/pggb/logs/pggb.out` shows them again. When firewalld or ufw is active, the script opens TCP
+port 8180 itself. With another firewall, allow TCP port 8180 from the local network.
 
 A new install starts a 30-day trial. Activate it on the Remote's License and About page.
 
 ---
 
-Script version 4.0.3, 24 December 2026.
+Script version 4.0.4, 26 December 2026.
